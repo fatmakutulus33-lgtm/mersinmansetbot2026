@@ -63,25 +63,25 @@ function initBot() {
 function restorePendingApproval() {
   if (!fs.existsSync(PENDING_FILE)) return;
   try {
-    const data = JSON.parse(fs.readFileSync(PENDING_FILE, 'utf8'));
-    console.log(`♻️  Bekleyen onay kurtarılıyor (msg_id: ${data.messageId})...`);
+    const pendingData = JSON.parse(fs.readFileSync(PENDING_FILE, 'utf8'));
+    console.log(`♻️  Bekleyen onay kurtarılıyor (msg_id: ${pendingData.messageId})...`);
 
     const bot = _bot;
     const chatId = process.env.TELEGRAM_CHAT_ID;
     if (!bot || !chatId) return;
 
     function handler(query) {
-      if (query.data !== data.approvalId && query.data !== data.rejectId) return;
+      if (query.data !== pendingData.approvalId && query.data !== pendingData.rejectId) return;
       bot.removeListener('callback_query', handler);
 
-      const approved = query.data === data.approvalId;
+      const approved = query.data === pendingData.approvalId;
       const statusText = approved
-        ? `✅ <b>Onaylandı!</b> Paylaşımlar yapılıyor...\n\n📌 <i>${data.news.title}</i>`
-        : `❌ <b>Reddedildi.</b> Bu haber yayınlanmayacak.\n\n📌 <i>${data.news.title}</i>`;
+        ? `✅ <b>Onaylandı!</b> Paylaşımlar yapılıyor...\n\n📌 <i>${pendingData.news.title}</i>`
+        : `❌ <b>Reddedildi.</b> Bu haber yayınlanmayacak.\n\n📌 <i>${pendingData.news.title}</i>`;
 
       bot.editMessageCaption(statusText, {
         chat_id: chatId,
-        message_id: data.messageId,
+        message_id: pendingData.messageId,
         parse_mode: 'HTML',
         reply_markup: { inline_keyboard: [] }
       }).catch(() => {});
@@ -94,14 +94,14 @@ function restorePendingApproval() {
 
       if (approved) {
         const { publishNewsItem } = require('../pipeline');
-        publishNewsItem(data.imageFile, data.news).catch(err => {
+        publishNewsItem(pendingData.imageFile, pendingData.news).catch(err => {
           console.error('❌ Kurtarılan haber paylaşımı başarısız:', err.message);
         });
       } else {
         const { cleanupImage } = require('./image_generator');
         const { markAsPosted } = require('./dedup');
-        cleanupImage(data.imageFile);
-        markAsPosted(data.news, 'REJECTED');
+        cleanupImage(pendingData.imageFile);
+        markAsPosted(pendingData.news, 'REJECTED');
       }
     }
     bot.on('callback_query', handler);
@@ -177,13 +177,13 @@ async function requestApproval(news, localImagePath) {
       bot.removeListener('callback_query', handler);
 
       // Read state safely
-      let data = { news };
-      try { data = JSON.parse(fs.readFileSync(PENDING_FILE, 'utf8')); } catch (_) {}
+      let pendingData = { news };
+      try { pendingData = JSON.parse(fs.readFileSync(PENDING_FILE, 'utf8')); } catch (_) {}
 
       const approved = query.data === approvalId;
       const statusText = approved
-        ? `✅ <b>Onaylandı!</b> Paylaşımlar yapılıyor...\n\n📌 <i>${data.news.title}</i>`
-        : `❌ <b>Reddedildi.</b> Bu haber yayınlanmayacak.\n\n📌 <i>${data.news.title}</i>`;
+        ? `✅ <b>Onaylandı!</b> Paylaşımlar yapılıyor...\n\n📌 <i>${pendingData.news.title}</i>`
+        : `❌ <b>Reddedildi.</b> Bu haber yayınlanmayacak.\n\n📌 <i>${pendingData.news.title}</i>`;
 
       bot.editMessageCaption(statusText, {
         chat_id: chatId,
