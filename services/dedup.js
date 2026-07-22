@@ -1,7 +1,9 @@
 const fs = require('fs');
 const path = require('path');
 
-const POSTED_FILE = path.join(__dirname, '..', 'posted_news.json');
+const POSTED_FILE = fs.existsSync('/data') 
+  ? '/data/posted_news.json' 
+  : path.join(__dirname, '..', 'posted_news.json');
 
 function loadPostedNews() {
   if (!fs.existsSync(POSTED_FILE)) {

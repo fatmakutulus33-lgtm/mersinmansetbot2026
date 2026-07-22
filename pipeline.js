@@ -45,20 +45,20 @@ async function runPipeline(newsItem = null) {
   if (!news) news = await getNextNewsItem();
   if (!news) {
     console.log('ℹ️  Paylaşılmamış yeni bir haber bulunamadı.');
-    return;
+    return false;
   }
 
   const resolvedImageUrl = news.webImageUrl || news.imageUrl || null;
   if (!resolvedImageUrl) {
     markAsPosted(news, 'SKIP_NO_IMAGE');
-    return;
+    return false;
   }
 
   const tempImgPath = path.join(OUTPUT_DIR, `bg_${Date.now()}.jpg`);
   const downloaded = await downloadImage(resolvedImageUrl, tempImgPath);
   if (!downloaded) {
     markAsPosted(news, 'SKIP_DOWNLOAD_FAILED');
-    return;
+    return false;
   }
   news.imageUrl = tempImgPath;
 
@@ -66,14 +66,17 @@ async function runPipeline(newsItem = null) {
   await generateNewsCard(news, imageFile);
   try { fs.unlinkSync(news.imageUrl); } catch (_) {}
 
+  markAsPosted(news, 'PENDING_APPROVAL');
+  
   const approved = await requestApproval(news, imageFile);
   if (!approved) {
     cleanupImage(imageFile);
     markAsPosted(news, 'REJECTED');
-    return;
+    return true; // Pipeline worked, user just rejected it.
   }
 
   await publishNewsItem(imageFile, news);
+  return true;
 }
 
 async function publishNewsItem(imageFile, news) {

@@ -68,10 +68,27 @@ async function uploadToImgbb(imagePath) {
   return res.data?.data?.url;
 }
 
+async function uploadToImgur(imagePath) {
+  const clientId = process.env.IMGUR_CLIENT_ID;
+  if (!clientId) throw new Error('No IMGUR_CLIENT_ID');
+  const imageData = fs.readFileSync(imagePath).toString('base64');
+  const form = new FormData();
+  form.append('image', imageData);
+  form.append('type', 'base64');
+  const res = await axios.post('https://api.imgur.com/3/image', form, {
+    headers: { ...form.getHeaders(), 'Authorization': `Client-ID ${clientId}` },
+    timeout: 30000
+  });
+  return res.data?.data?.link;
+}
+
 async function resolvePublicUrl(imagePath) {
   const baseUrl = (process.env.PUBLIC_URL || '').replace(/\/$/, '');
-  if (baseUrl && baseUrl.startsWith('https://')) {
+  if (baseUrl && baseUrl.startsWith('https://') && process.env.DATA_DIR) {
     return baseUrl + '/output/' + path.basename(imagePath);
+  }
+  if (process.env.IMGUR_CLIENT_ID) {
+    try { return await uploadToImgur(imagePath); } catch (e) { console.warn('Imgur upload failed:', e.message); }
   }
   if (process.env.IMGBB_API_KEY) {
     try { return await uploadToImgbb(imagePath); } catch (_) {}
@@ -83,6 +100,9 @@ async function resolveDurablePublicUrl(imagePath) {
   const baseUrl = (process.env.PUBLIC_URL || '').replace(/\/$/, '');
   if (baseUrl.startsWith('https://') && process.env.DATA_DIR) {
     return { url: baseUrl + '/output/' + path.basename(imagePath), keepLocalFile: true };
+  }
+  if (process.env.IMGUR_CLIENT_ID) {
+    try { return { url: await uploadToImgur(imagePath), keepLocalFile: false }; } catch (e) { console.warn('Imgur upload failed:', e.message); }
   }
   if (process.env.IMGBB_API_KEY) {
     try { return { url: await uploadToImgbb(imagePath), keepLocalFile: false }; } catch (_) {}
