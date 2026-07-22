@@ -68,7 +68,7 @@ async function downloadImage(url, destPath) {
         reject(err);
       });
       
-      writer.on('close', () => {
+      writer.on('finish', () => {
         if (!error) resolve(true);
       });
     });
@@ -93,7 +93,7 @@ async function downloadImage(url, destPath) {
           writer.close();
           reject(err);
         });
-        writer.on('close', () => {
+        writer.on('finish', () => {
           if (!error) resolve(true);
         });
       });
