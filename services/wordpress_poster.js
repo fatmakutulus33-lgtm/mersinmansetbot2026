@@ -86,7 +86,7 @@ async function postToWordPress(imagePath, news, durableImageUrl) {
   } catch (err) {
     const errMsg = err.response?.data?.message || err.message;
     console.error('❌ WordPress API paylaşım hatası:', errMsg);
-    return null;
+    throw new Error(errMsg);
   }
 }
 

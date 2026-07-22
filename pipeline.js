@@ -90,6 +90,7 @@ async function publishNewsItem(imageFile, news) {
 
   // 1. WordPress (WordPress First!)
   let wordpressLink = null;
+  let wpError = null;
   const wordpressEnabled = String(process.env.WORDPRESS_ENABLED || 'true').toLowerCase() !== 'false';
   if (wordpressEnabled) {
     try {
@@ -97,6 +98,7 @@ async function publishNewsItem(imageFile, news) {
       wordpressLink = await postToWordPress(imageFile, news, durableImage && durableImage.url);
       if (wordpressLink) console.log(`🎉 WORDPRESS YAYINDA! Link: ${wordpressLink}`);
     } catch (err) {
+      wpError = err.message;
       console.error('❌ WordPress paylaşımı sırasında hata oluştu:', err.message);
     }
   }
@@ -136,7 +138,7 @@ async function publishNewsItem(imageFile, news) {
   let message = `🚀 <b>Yeni Haber Yayında!</b>\n\n📌 <i>${news.title}</i>\n\n`;
   if (wordpressLink) message += `📝 <b>WordPress:</b> <a href="${wordpressLink}">Yazıyı Oku / Sitede Gör</a>\n`;
   else if (!wordpressEnabled) message += `⏸️ <b>WordPress:</b> Bilerek kapalı\n`;
-  else message += `⚠️ <b>WordPress:</b> Atlandı veya paylaşılamadı\n`;
+  else message += `⚠️ <b>WordPress:</b> Atlandı veya paylaşılamadı\n   ❌ Hata: <code>${wpError || 'Bilinmeyen hata (auth kimlik bilgileri eksik olabilir)'}</code>\n`;
 
   if (publishId) message += `📸 <b>Instagram:</b> <a href="https://www.instagram.com/mersin.manset/">Instagram'da Görüntüle</a>\n`;
   else message += `⚠️ <b>Instagram:</b> Paylaşılamadı\n`;
