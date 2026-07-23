@@ -69,7 +69,7 @@ async function uploadMediaToWordPress(imagePath, auth) {
       timeout: 30000,
     });
     console.log(`✅ Görsel başarıyla yüklendi. Media ID: ${response.data.id}`);
-    return response.data.id;
+    return { id: response.data.id, url: response.data.source_url };
   } catch (err) {
     console.warn(`⚠️ WordPress medya yükleme hatası:`, err.response?.data?.message || err.message);
     return null;
@@ -86,15 +86,25 @@ async function postToWordPress(imagePath, news, durableImageUrl) {
   const { siteUrl, token } = auth;
   const apiUrl = `${siteUrl}/wp-json/wp/v2/posts`;
 
-  let imageUrl = null;
-  try {
-    imageUrl = durableImageUrl !== undefined ? durableImageUrl : await resolvePublicUrl(imagePath);
-  } catch (err) {
-    console.warn('⚠️ WordPress görsel URL üretilemedi, içerik görselsiz yayınlanacak:', err.message);
+  // Medya yükle (Öne Çıkan görsel - Featured Image için)
+  let mediaId = null;
+  let wpMediaUrl = null;
+  const mediaObj = await uploadMediaToWordPress(imagePath, auth);
+  if (mediaObj) {
+    mediaId = mediaObj.id;
+    wpMediaUrl = mediaObj.url;
   }
 
-  // Medya yükle (Öne çıkan görsel - Featured Image için)
-  const mediaId = await uploadMediaToWordPress(imagePath, auth);
+  let imageUrl = null;
+  if (wpMediaUrl) {
+    imageUrl = wpMediaUrl; // Öncelik her zaman WordPress'in kalıcı linkinde
+  } else {
+    try {
+      imageUrl = durableImageUrl !== undefined ? durableImageUrl : await resolvePublicUrl(imagePath);
+    } catch (err) {
+      console.warn('⚠️ WordPress görsel URL üretilemedi, içerik görselsiz yayınlanacak:', err.message);
+    }
+  }
 
   const payload = {
     title: news.title,
