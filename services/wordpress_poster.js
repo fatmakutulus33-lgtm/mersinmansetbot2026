@@ -1,4 +1,6 @@
 const axios = require('axios');
+const fs = require('fs');
+const path = require('path');
 const { resolvePublicUrl } = require('./instagram_poster');
 
 function buildWordPressContent(news, imageUrl) {
@@ -43,6 +45,37 @@ async function getWordPressAuth() {
   return { siteUrl, token };
 }
 
+async function uploadMediaToWordPress(imagePath, auth) {
+  const { siteUrl, token } = auth;
+  const apiUrl = `${siteUrl}/wp-json/wp/v2/media`;
+  
+  if (!fs.existsSync(imagePath)) {
+    return null;
+  }
+
+  const fileContent = fs.readFileSync(imagePath);
+  const fileName = path.basename(imagePath);
+  
+  try {
+    console.log(`🖼️ WordPress medyasına görsel yükleniyor: ${fileName}`);
+    const response = await axios.post(apiUrl, fileContent, {
+      headers: {
+        Authorization: `Basic ${token}`,
+        'Content-Type': 'image/png',
+        'Content-Disposition': `attachment; filename="${fileName}"`,
+        'User-Agent': 'MersinHaberBot/1.0'
+      },
+      maxBodyLength: Infinity,
+      timeout: 30000,
+    });
+    console.log(`✅ Görsel başarıyla yüklendi. Media ID: ${response.data.id}`);
+    return response.data.id;
+  } catch (err) {
+    console.warn(`⚠️ WordPress medya yükleme hatası:`, err.response?.data?.message || err.message);
+    return null;
+  }
+}
+
 async function postToWordPress(imagePath, news, durableImageUrl) {
   const auth = await getWordPressAuth();
   if (!auth) {
@@ -60,12 +93,19 @@ async function postToWordPress(imagePath, news, durableImageUrl) {
     console.warn('⚠️ WordPress görsel URL üretilemedi, içerik görselsiz yayınlanacak:', err.message);
   }
 
+  // Medya yükle (Öne çıkan görsel - Featured Image için)
+  const mediaId = await uploadMediaToWordPress(imagePath, auth);
+
   const payload = {
     title: news.title,
     content: buildWordPressContent(news, imageUrl),
     status: 'publish',
     excerpt: news.snippet || '',
   };
+
+  if (mediaId) {
+    payload.featured_media = mediaId;
+  }
 
   try {
     console.log(`🚀 WordPress API'sine gönderiliyor: ${apiUrl}`);
