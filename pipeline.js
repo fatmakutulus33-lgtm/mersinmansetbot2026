@@ -103,15 +103,7 @@ async function publishNewsItem(imageFile, news) {
     }
   }
 
-  // 2. Mersin Manşet Web Portal API
-  try {
-    const { postToMersinManset } = require('./services/manset_poster');
-    await postToMersinManset(news, durableImage && durableImage.url);
-  } catch (err) {
-    console.error('❌ Web portalına haber gönderilirken hata oluştu:', err.message);
-  }
-
-  // 3. Instagram
+  // 2. Instagram
   let publishId = null;
   try {
     publishId = await postToInstagram(imageFile, news);
@@ -119,7 +111,7 @@ async function publishNewsItem(imageFile, news) {
     console.error('❌ Instagram paylaşımı başarısız:', err.message);
   }
 
-  // 4. TikTok (Zernio)
+  // 3. TikTok (Zernio)
   let tiktokPublishId = null;
   try {
     const { postToTikTok } = require('./services/zernio_poster');
