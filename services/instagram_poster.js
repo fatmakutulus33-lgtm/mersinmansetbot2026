@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const FormData = require('form-data');
 const { spawnSync } = require('child_process');
+const { generateStoryImage, cleanupImage } = require('./image_generator');
 
 const IG_USER_ID = process.env.IG_USER_ID || '17841437317502735';
 const IG_TOKEN   = process.env.IG_ACCESS_TOKEN;
@@ -160,10 +161,20 @@ async function postToInstagram(imagePathOrUrl, news) {
   const feedId = await publishMedia(imageUrl, caption, 'IMAGE');
   console.log('🎉 Instagram Feed yayında: ' + feedId);
 
+  let storyPath = null;
   try {
-    await publishMedia(imageUrl, null, 'STORIES');
+    let storyUrl = imageUrl;
+    if (!imagePathOrUrl.startsWith('http')) {
+      storyPath = imagePathOrUrl.replace(/\.\w+$/, '') + '_story.jpg';
+      await generateStoryImage(imagePathOrUrl, storyPath);
+      storyUrl = await resolvePublicUrl(storyPath);
+    }
+    await publishMedia(storyUrl, null, 'STORIES');
+    console.log('🎉 Instagram Story yayında');
   } catch (e) {
     console.warn('⚠️ Instagram Story paylaşılamadı:', e.message);
+  } finally {
+    if (storyPath) cleanupImage(storyPath);
   }
 
   return feedId;

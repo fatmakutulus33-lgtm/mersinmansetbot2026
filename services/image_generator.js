@@ -267,6 +267,33 @@ async function generateNewsCard(news, outputPath, theme) {
   return outputPath;
 }
 
+// Instagram hikayeleri 9:16'dır; kare kart doğrudan gönderilirse yanlardan kesilir.
+// Kartı bozmadan ortaya yerleştirir, boşlukları kartın bulanık fotoğrafıyla doldurur.
+async function generateStoryImage(cardPath, outputPath) {
+  const W = 1080;
+  const H = 1920;
+  const card = await loadImage(cardPath);
+  const canvas = createCanvas(W, H);
+  const ctx = canvas.getContext('2d');
+
+  // Arka plan: kartın yazısız fotoğraf bölgesi (logo/rozet altı, panel üstü)
+  const srcX = card.width * 0.35;
+  const srcW = card.width * 0.22;
+  const srcY = card.height * 0.15;
+  const srcH = srcW * (H / W);
+  ctx.filter = 'blur(40px)';
+  ctx.drawImage(card, srcX, srcY, srcW, srcH, -100, -100, W + 200, H + 200);
+  ctx.filter = 'none';
+  ctx.fillStyle = 'rgba(0,0,0,0.45)';
+  ctx.fillRect(0, 0, W, H);
+
+  const cardH = W * (card.height / card.width);
+  ctx.drawImage(card, 0, (H - cardH) / 2, W, cardH);
+
+  fs.writeFileSync(outputPath, canvas.toBuffer('image/jpeg', 95));
+  return outputPath;
+}
+
 function cleanupImage(filePath) {
   try { fs.unlinkSync(filePath); } catch (e) {}
   if (filePath.endsWith('.png')) {
@@ -274,4 +301,4 @@ function cleanupImage(filePath) {
   }
 }
 
-module.exports = { generateNewsCard, cleanupImage, OUTPUT_DIR };
+module.exports = { generateNewsCard, generateStoryImage, cleanupImage, OUTPUT_DIR };
