@@ -2,10 +2,12 @@ require('dotenv').config();
 const path = require('path');
 const fs = require('fs');
 const { fetchMersinNews } = require('./services/news_fetcher');
-const { extractNewsImage, downloadImage } = require('./services/image_fetcher');
+const { fetchArticleMeta, downloadImage } = require('./services/image_fetcher');
 const { generateNewsCard, cleanupImage, OUTPUT_DIR } = require('./services/image_generator');
 const { postToInstagram } = require('./services/instagram_poster');
-const { isAlreadyPosted, markAsPosted } = require('./services/dedup');
+const { cleanSummary, isMersinRelated, escapeHtml } = require('./services/news_text');
+const igQueue = require('./services/ig_queue');
+const { isAlreadyPosted, findSameStory, markAsPosted } = require('./services/dedup');
 const { requestApproval, sendNotification } = require('./services/telegram_approver');
 
 function now() {
@@ -20,11 +22,24 @@ async function getNextNewsItem() {
   if (candidates.length === 0) return null;
 
   for (const candidate of candidates) {
+    const same = findSameStory(candidate);
+    if (same) {
+      console.log(`♻️  Aynı haber zaten işlendi, atlandı: "${candidate.title}" ≈ "${same.title}"`);
+      markAsPosted(candidate, 'SKIP_DUPLICATE');
+      continue;
+    }
+
     let resolvedImageUrl = candidate.imageUrl || null;
-    if (!resolvedImageUrl) {
-      try {
-        resolvedImageUrl = await extractNewsImage(candidate.link);
-      } catch (_) {}
+    const local = isMersinRelated(`${candidate.title} ${candidate.snippet} ${candidate.link}`);
+    if (!resolvedImageUrl || !candidate.snippet || !local) {
+      const meta = await fetchArticleMeta(candidate.link);
+      resolvedImageUrl = resolvedImageUrl || meta.image;
+      if (!local && !isMersinRelated(meta.description)) {
+        console.log(`🚫 Mersin ile ilgisi yok, atlandı: "${candidate.title}"`);
+        markAsPosted(candidate, 'SKIP_NOT_MERSIN');
+        continue;
+      }
+      candidate.snippet = candidate.snippet || cleanSummary(meta.description, candidate.title);
     }
     if (resolvedImageUrl) {
       candidate.webImageUrl = resolvedImageUrl;
@@ -79,7 +94,24 @@ async function runPipeline(newsItem = null) {
   return true;
 }
 
+// Sunucu yeniden başlayınca onay bekleyen haberin görseli silinir; kartı yeniden üretir.
+async function restoreCard(imageFile, news) {
+  if (fs.existsSync(imageFile) || !news.webImageUrl) return;
+  const bg = path.join(OUTPUT_DIR, `bg_${Date.now()}.jpg`);
+  try {
+    news.snippet = cleanSummary(news.snippet, news.title);
+    await downloadImage(news.webImageUrl, bg);
+    await generateNewsCard({ ...news, imageUrl: bg }, imageFile);
+    console.log('♻️  Silinen haber görseli yeniden üretildi.');
+  } catch (err) {
+    console.error('❌ Haber görseli yeniden üretilemedi:', err.message);
+  } finally {
+    try { fs.unlinkSync(bg); } catch (_) {}
+  }
+}
+
 async function publishNewsItem(imageFile, news) {
+  await restoreCard(imageFile, news);
   let durableImage = null;
   try {
     const { resolveDurablePublicUrl } = require('./services/instagram_poster');
@@ -104,11 +136,11 @@ async function publishNewsItem(imageFile, news) {
   }
 
   // 2. Instagram
-  let publishId = null;
+  let queued = null;
   try {
-    publishId = await postToInstagram(imageFile, news);
+    queued = igQueue.enqueue(imageFile, news);
   } catch (err) {
-    console.error('❌ Instagram paylaşımı başarısız:', err.message);
+    console.error('❌ Instagram sırasına eklenemedi:', err.message);
   }
 
   // 3. TikTok (Zernio)
@@ -120,7 +152,7 @@ async function publishNewsItem(imageFile, news) {
     console.error('❌ TikTok paylaşımı sırasında hata oluştu:', err.message);
   }
 
-  const completedPublishId = wordpressLink || publishId || tiktokPublishId || 'POSTED';
+  const completedPublishId = wordpressLink || tiktokPublishId || 'POSTED';
   markAsPosted(news, completedPublishId);
 
   if (!(durableImage && durableImage.keepLocalFile)) {
@@ -132,13 +164,27 @@ async function publishNewsItem(imageFile, news) {
   else if (!wordpressEnabled) message += `⏸️ <b>WordPress:</b> Bilerek kapalı\n`;
   else message += `⚠️ <b>WordPress:</b> Atlandı veya paylaşılamadı\n   ❌ Hata: <code>${wpError || 'Bilinmeyen hata (auth kimlik bilgileri eksik olabilir)'}</code>\n`;
 
-  if (publishId) message += `📸 <b>Instagram:</b> <a href="https://www.instagram.com/mersin.manset/">Instagram'da Görüntüle</a>\n`;
-  else message += `⚠️ <b>Instagram:</b> Paylaşılamadı\n`;
+  if (!queued) message += `⚠️ <b>Instagram:</b> Sıraya eklenemedi\n`;
+  else if (queued.urgent) message += `📸 <b>Instagram:</b> Acil bilgi, hemen paylaşılıyor\n`;
+  else message += `📸 <b>Instagram:</b> Sırada (${queued.position}.). Paylaşılınca haber vereceğim\n`;
 
   if (tiktokPublishId) message += `🎵 <b>TikTok:</b> Paylaşıldı (ID: ${tiktokPublishId})\n`;
   else message += `⚠️ <b>TikTok:</b> Paylaşılamadı.`;
 
   await sendNotification(message);
+  await runInstagramQueue();
 }
 
-module.exports = { runPipeline, getNextNewsItem, publishNewsItem };
+async function runInstagramQueue() {
+  return igQueue.tick({
+    post: postToInstagram,
+    notify: (news, state, detail) => {
+      const title = `<i>${escapeHtml(news.title)}</i>`;
+      if (state === 'posted') return sendNotification(`📸 <b>Instagram'da yayında</b>\n\n${title}\n\n<a href="https://www.instagram.com/mersin.manset/">Görüntüle</a>`);
+      if (state === 'stale') return sendNotification(`⌛ <b>Instagram'da paylaşılmadı</b>, sırada 18 saatten uzun bekledi.\n\n${title}`);
+      return sendNotification(`⚠️ <b>Instagram'da paylaşılamadı</b>\n\n${title}\n\n<code>${escapeHtml(detail)}</code>`);
+    }
+  });
+}
+
+module.exports = { runPipeline, getNextNewsItem, publishNewsItem, runInstagramQueue };

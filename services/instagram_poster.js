@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const FormData = require('form-data');
 const { spawnSync } = require('child_process');
+const { buildCaption } = require('./news_text');
 const { generateStoryImage, cleanupImage } = require('./image_generator');
 
 const IG_USER_ID = process.env.IG_USER_ID || '17841437317502735';
@@ -10,23 +11,6 @@ const IG_TOKEN   = process.env.IG_ACCESS_TOKEN;
 const GRAPH_BASE = 'https://graph.facebook.com/v19.0';
 
 function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
-
-function buildHashtags(news) {
-  const base = [
-    '#mersin', '#mersinhaber', '#mersinsondakika', '#mersinmanset',
-    '#sondakika', '#turkiye', '#haberpaylas'
-  ];
-  const text = ((news.title || '') + ' ' + (news.snippet || '')).toLowerCase();
-  if (text.includes('tarsus')) base.push('#tarsus');
-  if (text.includes('mezitli')) base.push('#mezitli');
-  if (text.includes('yenişehir')) base.push('#yenisehir');
-  if (text.includes('silifke')) base.push('#silifke');
-  if (text.includes('erdemli')) base.push('#erdemli');
-  if (text.includes('anamur')) base.push('#anamur');
-  if (text.includes('trafik')) base.push('#trafik', '#trafikkaza');
-  if (text.includes('yangın') || text.includes('yangin')) base.push('#yangin');
-  return [...new Set(base)].join(' ');
-}
 
 async function uploadTo0x0(imagePath) {
   try {
@@ -142,20 +126,7 @@ async function publishMedia(imageUrl, caption, mediaType = 'IMAGE') {
 }
 
 async function postToInstagram(imagePathOrUrl, news) {
-  const hashtags = buildHashtags(news);
-  const caption = [
-    '📰 ' + news.title,
-    '',
-    news.snippet || '',
-    '',
-    news.date ? '📅 ' + news.date : '',
-    '─────────────────────',
-    '📌 Mersin\'de olup biten her şeyi ilk siz öğrenin!',
-    '👉 Sayfamızı takip etmeyi unutmayın: @mersin.manset',
-    '🔗 www.mersinmanset.tr',
-    '',
-    hashtags
-  ].filter(Boolean).join('\n');
+  const caption = buildCaption(news);
 
   const imageUrl = imagePathOrUrl.startsWith('http') ? imagePathOrUrl : await resolvePublicUrl(imagePathOrUrl);
   const feedId = await publishMedia(imageUrl, caption, 'IMAGE');

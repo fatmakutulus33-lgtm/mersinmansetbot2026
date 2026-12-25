@@ -3,6 +3,7 @@ const crypto = require('crypto');
 const GoogleNewsDecoder = require('google-news-decoder');
 const decoder = new GoogleNewsDecoder();
 const https = require('https');
+const { cleanTitle, cleanSummary, isMersinRelated } = require('./news_text');
 
 const parser = new Parser({
   customFields: {
@@ -10,6 +11,7 @@ const parser = new Parser({
       ['media:content', 'mediaContent'],
       ['media:thumbnail', 'mediaThumbnail'],
       ['enclosure', 'enclosure'],
+      ['source', 'newsSource'],
     ],
   },
   timeout: 5000, // fast timeout!
@@ -44,12 +46,6 @@ const ALL_RSS_FEEDS = [
     needsMersinFilter: true,
   }
 ];
-
-function isMersinRelated(item) {
-  const text = `${item.title || ''} ${item.contentSnippet || ''} ${item.content || ''}`.toLowerCase();
-  const keywords = ['mersin', 'tarsus', 'mezitli', 'yenişehir', 'silifke', 'erdemli', 'mut', 'anamur', 'pozcu', 'toroslar'];
-  return keywords.some(k => text.includes(k));
-}
 
 function cleanText(text) {
   if (!text) return '';
@@ -134,15 +130,22 @@ async function fetchMersinNews() {
       const itemsToProcess = feed.url.includes('news.google.com') ? parsed.items.slice(0, 10) : parsed.items;
 
       for (const item of itemsToProcess || []) {
-        const title   = removeSourceFromTitle(cleanText(item.title));
-        const snippet = cleanText(item.contentSnippet || item.content || '');
-        const rawSource = item.creator || item['dc:creator'] || parsed.title || '';
-        const source  = cleanText(rawSource.length > 60 ? feed.label : (rawSource || feed.label));
+        // Google News kaynağı ayrı verir ve başlığın sonuna ekler; önce tam o ek atılır.
+        const publisher = cleanText(typeof item.newsSource === 'string' ? item.newsSource : (item.newsSource && item.newsSource._) || '');
+        const rawTitle = cleanText(item.title);
+        const suffix = ' - ' + publisher;
+        const title   = cleanTitle(publisher && rawTitle.endsWith(suffix)
+          ? rawTitle.slice(0, -suffix.length)
+          : removeSourceFromTitle(rawTitle));
+        const isGoogle = feed.url.includes('news.google.com');
+        // Google'ın açıklaması yalnız "başlık + kaynak" tekrarıdır; gerçek özet haber sayfasından alınır.
+        const rawSnippet = isGoogle ? '' : cleanText(item.contentSnippet || item.content || '');
+        const snippet = cleanSummary(rawSnippet, title);
+        const source  = publisher.split(' | ')[0] || (isGoogle ? '' : feed.label.replace(/ (Mersin|Gündem)$/, ''));
         const link    = item.decodedLink || item.link || item.guid || '';
         const pubDate = item.pubDate || item.isoDate || '';
 
-        const newsItem = { title, snippet, source, link, pubDate };
-        if (feed.needsMersinFilter && !isMersinRelated(newsItem)) continue;
+        if (feed.needsMersinFilter && !isMersinRelated(`${title} ${rawSnippet}`)) continue;
         if (title.length < 15) continue;
 
         let imageUrl = extractImageFromItem(item, feed.url) || extractImageFromContent(item.contentSnippet || item.contentSnippet || '') || null;
@@ -155,7 +158,7 @@ async function fetchMersinNews() {
 
         allNews.push({
           title,
-          snippet: snippet.substring(0, 200),
+          snippet,
           source,
           link,
           pubDate,

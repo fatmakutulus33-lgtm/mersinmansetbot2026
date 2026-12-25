@@ -1,6 +1,7 @@
 const axios = require('axios');
 const fs = require('fs');
 const path = require('path');
+const { escapeHtml } = require('./news_text');
 const { resolvePublicUrl } = require('./instagram_poster');
 
 function buildWordPressContent(news, imageUrl) {
@@ -18,9 +19,9 @@ function buildWordPressContent(news, imageUrl) {
 
   htmlContent += `
       <h1 style="font-size: 34px; line-height: 1.2; margin: 0 0 16px 0; color: #111827;">${news.title}</h1>
-      <p style="font-size: 18px; color: #374151; margin: 0 0 18px 0;">${news.snippet}</p>
+      <p style="font-size: 18px; color: #374151; margin: 0 0 18px 0;">${escapeHtml(news.snippet)}</p>
       <p style="font-size: 15px; color: #6b7280; margin: 0 0 24px 0;">
-        Kaynak: <strong>${news.source}</strong> | Tarih: ${news.date || ''}
+        Kaynak: <strong>${escapeHtml(news.source || 'Haber merkezi')}</strong> | Tarih: ${news.date || ''}
       </p>
       <p style="font-size: 16px; color: #111827; margin: 0 0 16px 0;">
         Detaylar için orijinal haberi ziyaret edin:

@@ -58,9 +58,22 @@ function getRecentPosts(limit = 5) {
   return [...data.posted].reverse().slice(0, limit);
 }
 
+// Aynı olayın başka kaynaktan ya da başka başlıkla gelen hali (son 3 gün).
+// Atlanan ve reddedilen haberler sayılmaz; onların başka bir hali yine önerilebilir.
+function findSameStory(news, now = Date.now()) {
+  const { isSameStory } = require('./news_text');
+  const id = news.id || generateId(news);
+  return loadPostedNews().posted.find(item =>
+    item.id !== id &&
+    !/^(SKIP_|REJECTED)/.test(String(item.postId)) &&
+    now - new Date(item.postedAt).getTime() < 72 * 3600000 &&
+    isSameStory(item.title, news.title)
+  ) || null;
+}
+
 function generateId(news) {
   const crypto = require('crypto');
   return crypto.createHash('md5').update(news.title).digest('hex');
 }
 
-module.exports = { isAlreadyPosted, markAsPosted, getRecentPosts, generateId };
+module.exports = { isAlreadyPosted, findSameStory, markAsPosted, getRecentPosts, generateId };

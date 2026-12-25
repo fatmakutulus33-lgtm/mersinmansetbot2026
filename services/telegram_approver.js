@@ -1,6 +1,7 @@
 process.env["NTBA_FIX_350"] = 1;
 const TelegramBot = require('node-telegram-bot-api');
 const fs = require('fs');
+const { buildCaption, escapeHtml, isUrgent } = require('./news_text');
 const path = require('path');
 
 const PENDING_FILE = fs.existsSync('/data') 
@@ -192,9 +193,9 @@ async function requestApproval(news, localImagePath) {
 
   const caption =
     `📰 <b>Yayınlanacak Haber (Mersin Manşet)</b>\n\n` +
-    `📌 <i>${news.title}</i>\n\n` +
-    `📅 Tarih  : ${news.date}\n` +
-    `🔗 <a href="${news.link}">Orijinal Habere Git</a>`;
+    (isUrgent(news) ? '⚡ Acil bilgi: onaylanınca hemen paylaşılır.\n\n' : '') +
+    `<b>Instagram metni:</b>\n${escapeHtml(buildCaption(news))}\n\n` +
+    `🔗 <a href="${escapeHtml(news.link)}">Orijinal Habere Git</a>`;
 
   const keyboard = {
     inline_keyboard: [[
@@ -229,8 +230,9 @@ async function requestApproval(news, localImagePath) {
     };
     addPendingData(pendingObj);
   } catch (err) {
+    // Onay sorulamadıysa yayınlama.
     console.error('❌ Telegram onay mesajı gönderilemedi:', err.message);
-    return true;
+    return false;
   }
 
   return new Promise((resolve) => {

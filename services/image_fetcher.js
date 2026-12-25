@@ -5,7 +5,16 @@ const fs = require('fs');
  * Haber detay sayfasından hızlıca og:image görsel URL'sini çeker (Tarayıcı açmadan - Milisaniyeler içinde!)
  */
 async function extractNewsImage(newsUrl) {
-  if (!newsUrl) return null;
+  return (await fetchArticleMeta(newsUrl)).image;
+}
+
+/**
+ * Haber sayfasından görseli ve özet cümlesini birlikte okur.
+ */
+async function fetchArticleMeta(newsUrl) {
+  const empty = { image: null, description: '' };
+  // Çözülemeyen Google bağlantısı haberin kendisi değildir, Google'ın genel görselini verir.
+  if (!newsUrl || newsUrl.includes('news.google.com')) return empty;
   try {
     const response = await axios.get(newsUrl, {
       headers: {
@@ -16,7 +25,24 @@ async function extractNewsImage(newsUrl) {
     });
     
     const html = response.data;
-    if (typeof html !== 'string') return null;
+    if (typeof html !== 'string') return empty;
+    return { image: findImage(html), description: findDescription(html) };
+  } catch (err) {
+    console.warn(`⚠️ Haber sayfası okunamadı (${newsUrl}):`, err.message);
+    return empty;
+  }
+}
+
+function findDescription(html) {
+  for (const tag of html.match(/<meta\b[^>]*>/gi) || []) {
+    if (!/(?:property|name)=["'](?:og:description|description)["']/i.test(tag)) continue;
+    const m = tag.match(/content="([^"]*)"/i) || tag.match(/content='([^']*)'/i);
+    if (m && m[1].trim()) return decodeHtmlEntities(m[1]).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+  return '';
+}
+
+function findImage(html) {
 
     // 1. og:image
     const ogMatch = html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i) ||
@@ -33,10 +59,6 @@ async function extractNewsImage(newsUrl) {
     if (itempropMatch && itempropMatch[1]) return decodeHtmlEntities(itempropMatch[1].trim());
 
     return null;
-  } catch (err) {
-    console.warn(`⚠️ Orijinal görsel kazınamadı (${newsUrl}):`, err.message);
-    return null;
-  }
 }
 
 /**
@@ -109,7 +131,13 @@ function decodeHtmlEntities(str) {
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
-    .replace(/&#039;/g, "'");
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&(rsquo|lsquo|apos);/g, "'")
+    .replace(/&(rdquo|ldquo);/g, '"')
+    .replace(/&#(x?)([0-9a-f]+);/gi, (m, hex, n) => {
+      const code = parseInt(n, hex ? 16 : 10);
+      return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : m;
+    });
 }
 
-module.exports = { extractNewsImage, downloadImage };
+module.exports = { extractNewsImage, fetchArticleMeta, downloadImage };

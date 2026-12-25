@@ -3,7 +3,7 @@ const path = require('path');
 const fs = require('fs');
 const express = require('express');
 const cron = require('node-cron');
-const { runPipeline } = require('./pipeline');
+const { runPipeline, runInstagramQueue } = require('./pipeline');
 const { initBot } = require('./services/telegram_approver');
 
 const dns = require('dns');
@@ -36,6 +36,7 @@ app.use(express.json());
 
 // Serve generated news card images publicly
 app.use('/output', express.static(path.join(__dirname, 'output')));
+app.use('/output', express.static(require('./services/ig_queue').IMAGE_DIR));
 
 // Health check endpoint
 app.get('/health', (_req, res) => res.json({ status: 'ok', time: new Date().toISOString() }));
@@ -70,6 +71,11 @@ cron.schedule(CRON_SCHEDULE, async () => {
   } catch (err) {
     console.error('❌ Pipeline çalıştırılırken hata oluştu:', err.message);
   }
+}, { timezone: 'Europe/Istanbul' });
+
+// Instagram sırasını her dakika kontrol et; paylaşım aralığını ig_queue belirler
+cron.schedule('* * * * *', () => {
+  runInstagramQueue().catch(err => console.error('❌ Instagram sırası hatası:', err.message));
 }, { timezone: 'Europe/Istanbul' });
 
 // Auto run on start if enabled

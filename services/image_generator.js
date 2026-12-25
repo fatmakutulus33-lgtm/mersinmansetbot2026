@@ -236,8 +236,10 @@ async function generateNewsCard(news, outputPath, theme) {
     ctx.fillStyle = COLORS.lightGray;
     ctx.font = '28px ArialCustom';
     const snippetLines = wrapText(ctx, news.snippet, panelW - 80);
-    snippetLines.slice(0, 3).forEach((line, i) => {
-      const isLast = i === 2 && snippetLines.length > 3;
+    // Alttaki site adresinin üstüne binmeyecek kadar satır yazılır
+    const maxLines = Math.min(3, Math.max(0, Math.floor((panelY + panelH - 75 - titleEndY - 20) / 42) + 1));
+    snippetLines.slice(0, maxLines).forEach((line, i) => {
+      const isLast = i === maxLines - 1 && snippetLines.length > maxLines;
       ctx.fillText(isLast ? line + '...' : line, innerX, titleEndY + 20 + (i * 42));
     });
   }
